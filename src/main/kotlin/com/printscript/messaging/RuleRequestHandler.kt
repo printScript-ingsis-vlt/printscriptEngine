@@ -26,10 +26,12 @@ class RuleRequestHandler(
         }
 
         return try {
-            when (operation) {
-                RuleOperation.LINT -> publisher.publishLint(processor.lint(request))
-                RuleOperation.FORMAT -> publisher.publishFormat(processor.format(request))
+            val status = when (operation) {
+                RuleOperation.LINT -> processor.lint(request).also(publisher::publishLint).status.name
+                RuleOperation.FORMAT -> processor.format(request).also(publisher::publishFormat).status.name
             }
+            log.info("Pedido de {} {} del snippet {} procesado: {}", operation, request.requestId,
+                request.snippetId, status)
             true
         } catch (
             // Cualquier otro fallo (Asset Service o Redis caidos, bug) se reintenta. Despues de
