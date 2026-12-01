@@ -39,6 +39,7 @@ class ExecutionWebSocketHandler(
 
     override fun afterConnectionEstablished(session: WebSocketSession) {
         sessions[session.id] = ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MS, BUFFER_SIZE_LIMIT)
+        log.info("Conexion de ejecucion {} abierta", session.id)
     }
 
     override fun handleTextMessage(session: WebSocketSession, message: TextMessage) {
@@ -57,7 +58,10 @@ class ExecutionWebSocketHandler(
 
     override fun afterConnectionClosed(session: WebSocketSession, status: CloseStatus) {
         sessions.remove(session.id)
-        executions.remove(session.id)?.cancel()
+        val running = executions.remove(session.id)
+        running?.cancel()
+        log.info("Conexion de ejecucion {} cerrada ({}){}", session.id, status.code,
+            if (running != null) ", se corto la ejecucion en curso" else "")
     }
 
     private fun start(session: WebSocketSession, msg: ClientMessage) {
@@ -71,6 +75,7 @@ class ExecutionWebSocketHandler(
         }
         try {
             executions[session.id] = service.startExecution(snippetKey, version, SessionListener(session))
+            log.info("Ejecucion de {} (version {}) iniciada en la conexion {}", snippetKey, version, session.id)
             // Un programa corto puede terminar (y cerrar) antes del put: que no quede el handle colgado.
             if (!session.isOpen) executions.remove(session.id)
         } catch (e: StorageFileNotFoundException) {
@@ -90,6 +95,7 @@ class ExecutionWebSocketHandler(
         override fun onInputRequested() = send(session, InputRequestMessage())
 
         override fun onFinished(errors: List<String>) {
+            log.info("Ejecucion de la conexion {} terminada ({} errores)", session.id, errors.size)
             send(session, FinishedMessage(errors))
             close(session)
         }
@@ -103,6 +109,7 @@ class ExecutionWebSocketHandler(
         }
 
     private fun fail(session: WebSocketSession, code: ErrorCode, message: String?) {
+        log.warn("Ejecucion de la conexion {} fallo: {} {}", session.id, code, message)
         send(session, ErrorMessage(code, message))
         close(session)
     }
